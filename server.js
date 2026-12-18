@@ -3,7 +3,7 @@ const fs = require("fs");
 const crypto = require("crypto");
 const { Pool } = require("pg");
 
-const { DATABASE_URL, APP_PASSWORD, PORT = 3000 } = process.env;
+const { DATABASE_URL, PORT = 3000 } = process.env;
 const pool = new Pool({ connectionString: DATABASE_URL });
 const pagina = fs.readFileSync(__dirname + "/public/index.html");
 let pronto;
@@ -12,13 +12,6 @@ const preparar = () => pronto ||= pool.query(`
   CREATE TABLE IF NOT EXISTS fotos (id text PRIMARY KEY, imagem bytea NOT NULL);
 `).catch(e => { pronto = null; throw e; });
 
-const hash = s => crypto.createHash("sha256").update(s).digest();
-function autorizado(req) {
-  const [, b64 = ""] = (req.headers.authorization || "").split(" ");
-  const texto = Buffer.from(b64, "base64").toString();
-  const senha = texto.slice(texto.indexOf(":") + 1);
-  return !!APP_PASSWORD && crypto.timingSafeEqual(hash(senha), hash(APP_PASSWORD));
-}
 async function corpo(req, max) {
   const partes = []; let n = 0;
   for await (const p of req) { n += p.length; if (n > max) throw new Error("grande"); partes.push(p); }
@@ -31,10 +24,6 @@ http.createServer(async (req, res) => {
     res.end(dado);
   };
   try {
-    if (!autorizado(req)) {
-      res.writeHead(401, { "WWW-Authenticate": 'Basic realm="Manutencao Roland", charset="UTF-8"' });
-      return res.end("Acesso restrito");
-    }
     const url = req.url.split("?")[0];
     if (req.method === "GET" && url === "/") return enviar(200, pagina, "text/html; charset=utf-8");
     if (req.method !== "GET" && req.headers["x-app"] !== "1") return enviar(403);
